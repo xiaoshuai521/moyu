@@ -81,7 +81,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             var details = mapper.queryOrderDetail(Map.of("params", params));
             List<Evidence> ev = details.stream().limit(3).map(r -> {
                 String id = String.format("order:%s:goods:%s", r.getOrDefault("order_id",""), r.getOrDefault("order_goods_id",""));
-                String snippet = String.format("oid:%s, goods:%s, num:%s, out_num:%s", r.getOrDefault("order_oid",""), r.getOrDefault("goods_name",""), r.getOrDefault("num",""), r.getOrDefault("out_num",""));
+                String snippet = String.format("oid:%s, goods:%s, num:%s, out_num:%s, net_sale_amount:%s, invoice_count:%s", r.getOrDefault("order_oid",""), r.getOrDefault("goods_name",""), r.getOrDefault("num",""), r.getOrDefault("out_num",""), r.getOrDefault("net_sale_amount",""), r.getOrDefault("invoice_count",""));
                 String link = "/erp/order/" + r.getOrDefault("order_id","");
                 return new Evidence(id, "order_row", snippet, link, 1.0);
             }).collect(Collectors.toList());

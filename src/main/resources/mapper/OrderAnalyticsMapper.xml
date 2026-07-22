@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.order.mapper.OrderAnalyticsMapper">
 
-  <!-- Aggregate metric -->
+  <!-- Aggregate metric (fields aligned to view_order_goods_statistic) -->
   <select id="aggregateByDimension" parameterType="map" resultType="map">
     SELECT
     <choose>
@@ -16,7 +16,6 @@
         SUM(COALESCE(v.sale_profit_amount,0)) AS metric_value
       </when>
       <when test="params.dimension == 'netProfit'">
-        -- If net_profit isn't stored, compute as net_sale - net_cost (adjust if you have more fields)
         (SUM(COALESCE(v.net_sale_amount,0)) - SUM(COALESCE(v.net_cost_amount,0))) AS metric_value
       </when>
       <when test="params.dimension == 'quantity'">
@@ -39,7 +38,7 @@
     </if>
   </select>
 
-  <!-- Ranking by sales/dealer/goods -->
+  <!-- Ranking by sales/dealer/goods (fields aligned) -->
   <select id="rankingBySubDimension" parameterType="map" resultType="map">
     SELECT
       <choose>
@@ -89,7 +88,7 @@
     LIMIT #{params.limit}
   </select>
 
-  <!-- Query order detail with pagination -->
+  <!-- Query order detail with pagination (fields aligned) -->
   <select id="queryOrderDetail" parameterType="map" resultType="map">
     SELECT v.*
     FROM view_order_goods_statistic v
@@ -107,9 +106,9 @@
     LIMIT #{params.limit} OFFSET #{params.offset}
   </select>
 
-  <!-- Lookup helpers (simple exact-match or top match) -->
+  <!-- Lookup helpers (exact-match) -->
   <select id="lookupDealerByName" parameterType="string" resultType="map">
-    SELECT id AS dealer_id, dealer_name
+    SELECT dealer_id AS dealer_id, dealer_name
     FROM dealer
     WHERE dealer_name = #{name}
     LIMIT 1
@@ -129,7 +128,7 @@
     LIMIT 1
   </select>
 
-  <!-- New: Uninvoiced shipped orders -->
+  <!-- Uninvoiced shipped orders (fields using view_order_goods_statistic schema) -->
   <select id="uninvoicedShipped" parameterType="map" resultType="map">
     SELECT
       v.order_id,
@@ -145,7 +144,7 @@
       MAX(v.order_time) AS last_order_time
     FROM view_order_goods_statistic v
     WHERE v.order_time BETWEEN #{params.startTime} AND #{params.endTime}
-      AND (COALESCE(v.out_num,0) > 0 OR v.order_status IN ('已出库','部分出库'))
+      AND (COALESCE(v.out_num,0) > 0 OR v.goods_status IN (3,4) OR v.status IN (4,5))
       AND (COALESCE(v.invoice_count,0) = 0 OR COALESCE(v.invoice_amount,0) = 0)
     <if test="params.dealerId != null">
       AND v.dealer_id = #{params.dealerId}
@@ -161,7 +160,7 @@
     LIMIT #{params.limit} OFFSET #{params.offset}
   </select>
 
-  <!-- New: Sales aggregated by month per sales person -->
+  <!-- Sales aggregated by month per sales person (Postgres functions) -->
   <select id="salesByMonth" parameterType="map" resultType="map">
     SELECT
       v.customer_manager_id AS salesId,
