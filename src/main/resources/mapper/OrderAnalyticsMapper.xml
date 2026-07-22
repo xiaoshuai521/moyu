@@ -129,4 +129,58 @@
     LIMIT 1
   </select>
 
+  <!-- New: Uninvoiced shipped orders -->
+  <select id="uninvoicedShipped" parameterType="map" resultType="map">
+    SELECT
+      v.order_id,
+      v.order_oid,
+      v.dealer_id,
+      v.dealer_name,
+      v.customer_manager_id AS salesId,
+      v.customer_manager_name AS salesName,
+      SUM(COALESCE(v.out_num,0)) AS shipped_qty,
+      SUM(COALESCE(v.out_amount,0)) AS shipped_amount,
+      SUM(COALESCE(v.invoice_count,0)) AS invoice_count,
+      SUM(COALESCE(v.invoice_amount,0)) AS invoice_amount,
+      MAX(v.order_time) AS last_order_time
+    FROM view_order_goods_statistic v
+    WHERE v.order_time BETWEEN #{params.startTime} AND #{params.endTime}
+      AND (COALESCE(v.out_num,0) > 0 OR v.order_status IN ('已出库','部分出库'))
+      AND (COALESCE(v.invoice_count,0) = 0 OR COALESCE(v.invoice_amount,0) = 0)
+    <if test="params.dealerId != null">
+      AND v.dealer_id = #{params.dealerId}
+    </if>
+    <if test="params.salesId != null">
+      AND v.customer_manager_id = #{params.salesId}
+    </if>
+    <if test="params.orderId != null">
+      AND v.order_oid = #{params.orderId}
+    </if>
+    GROUP BY v.order_id, v.order_oid, v.dealer_id, v.dealer_name, v.customer_manager_id, v.customer_manager_name
+    ORDER BY last_order_time DESC
+    LIMIT #{params.limit} OFFSET #{params.offset}
+  </select>
+
+  <!-- New: Sales aggregated by month per sales person -->
+  <select id="salesByMonth" parameterType="map" resultType="map">
+    SELECT
+      v.customer_manager_id AS salesId,
+      v.customer_manager_name AS salesName,
+      to_char(date_trunc('month', v.order_time), 'YYYY-MM') AS month,
+      SUM(COALESCE(v.net_sale_amount,0)) AS month_revenue,
+      SUM(COALESCE(v.num,0)) AS month_order_qty,
+      COUNT(DISTINCT v.order_id) AS month_order_count
+    FROM view_order_goods_statistic v
+    WHERE v.order_time >= #{params.startDate}
+      AND v.order_time < #{params.endDate}
+    <if test="params.dealerId != null">
+      AND v.dealer_id = #{params.dealerId}
+    </if>
+    <if test="params.goodsId != null">
+      AND v.goods_id = #{params.goodsId}
+    </if>
+    GROUP BY v.customer_manager_id, v.customer_manager_name, date_trunc('month', v.order_time)
+    ORDER BY salesName, month
+  </select>
+
 </mapper>

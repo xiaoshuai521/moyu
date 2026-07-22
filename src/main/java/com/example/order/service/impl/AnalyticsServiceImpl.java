@@ -8,6 +8,7 @@ import com.example.order.service.AnalyticsService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -117,6 +118,62 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         resp.setData(Map.of("rows", rows));
         resp.setAnswer(Map.of("text", String.format("查询到 %d 行明细", rows.size()), "format", req.getResponseFormat()));
         resp.setAudit(Map.of("executed_by", "detail", "timestamp", LocalDateTime.now().format(DTF)));
+        return resp;
+    }
+
+    @Override
+    public OrderQueryResponse uninvoicedShipped(OrderQueryRequest req) {
+        Map<String,Object> params = buildParams(req);
+        // If user provided months, compute start/end
+        if (req.getHints() != null && req.getHints().get("months") != null) {
+            int months = Integer.parseInt(req.getHints().get("months").toString());
+            LocalDate start = LocalDate.now().minusMonths(months-1).withDayOfMonth(1);
+            LocalDate end = LocalDate.now().plusMonths(1).withDayOfMonth(1);
+            String startStr = start.atStartOfDay().format(DTF);
+            String endStr = end.atStartOfDay().format(DTF);
+            params.put("startTime", startStr);
+            params.put("endTime", endStr);
+        }
+        var rows = mapper.uninvoicedShipped(Map.of("params", params));
+        OrderQueryResponse resp = new OrderQueryResponse();
+        resp.setRequestId(req.getRequestId());
+        resp.setQuery(req.getQuery());
+        resp.setData(Map.of("rows", rows, "total", rows == null ? 0 : rows.size()));
+        resp.setAnswer(Map.of("text", String.format("查询到 %d 条已出库未开票记录", rows == null ? 0 : rows.size()), "format", req.getResponseFormat()));
+        resp.setAudit(Map.of("executed_by", "uninvoiced_shipped", "timestamp", LocalDateTime.now().format(DTF)));
+        return resp;
+    }
+
+    @Override
+    public OrderQueryResponse salesByMonth(OrderQueryRequest req) {
+        Map<String,Object> params = new HashMap<>();
+        int months = 3;
+        if (req.getHints() != null && req.getHints().get("months") != null) {
+            try { months = Integer.parseInt(req.getHints().get("months").toString()); } catch(Exception ignore){}
+        }
+        // compute startDate = first day of (months-1) months ago, time 00:00:00
+        LocalDate start = LocalDate.now().minusMonths(months-1).withDayOfMonth(1);
+        LocalDate end = LocalDate.now().plusMonths(1).withDayOfMonth(1); // exclusive
+        String startStr = start.atStartOfDay().format(DTF);
+        String endStr = end.atStartOfDay().format(DTF);
+        params.put("startDate", startStr);
+        params.put("endDate", endStr);
+        // optional filters
+        if (req.getHints() != null && req.getHints().get("dealerName") != null) {
+            var d = mapper.lookupDealerByName(req.getHints().get("dealerName").toString());
+            if (d != null && d.get("dealer_id") != null) params.put("dealerId", d.get("dealer_id"));
+        }
+        if (req.getHints() != null && req.getHints().get("goodsName") != null) {
+            var g = mapper.lookupGoodsByName(req.getHints().get("goodsName").toString());
+            if (g != null && g.get("goods_id") != null) params.put("goodsId", g.get("goods_id"));
+        }
+        var rows = mapper.salesByMonth(Map.of("params", params));
+        OrderQueryResponse resp = new OrderQueryResponse();
+        resp.setRequestId(req.getRequestId());
+        resp.setQuery(req.getQuery());
+        resp.setData(Map.of("months", months, "rows", rows));
+        resp.setAnswer(Map.of("text", String.format("返回近 %d 个月按月聚合的销售数据", months), "format", req.getResponseFormat()));
+        resp.setAudit(Map.of("executed_by", "sales_by_month", "timestamp", LocalDateTime.now().format(DTF)));
         return resp;
     }
 }

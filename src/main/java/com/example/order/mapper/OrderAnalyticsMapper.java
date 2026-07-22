@@ -22,4 +22,10 @@ public interface OrderAnalyticsMapper {
     Map<String, Object> lookupDealerByName(@Param("name") String name);
     Map<String, Object> lookupGoodsByName(@Param("name") String name);
     Map<String, Object> lookupEmployeeByName(@Param("name") String name);
+
+    // New: Uninvoiced shipped orders
+    List<Map<String, Object>> uninvoicedShipped(@Param("params") Map<String, Object> params);
+
+    // New: Sales aggregated by month per sales person
+    List<Map<String, Object>> salesByMonth(@Param("params") Map<String, Object> params);
 }
