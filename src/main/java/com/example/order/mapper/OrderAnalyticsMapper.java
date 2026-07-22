@@ -28,4 +28,11 @@ public interface OrderAnalyticsMapper {
 
     // New: Sales aggregated by month per sales person
     List<Map<String, Object>> salesByMonth(@Param("params") Map<String, Object> params);
+
+    // New MV-backed queries
+    List<Map<String, Object>> salesByMonthFromMonthlyMV(@Param("params") Map<String, Object> params);
+    List<Map<String, Object>> salesByMonthFromDailyMV(@Param("params") Map<String, Object> params);
+
+    // MV-backed uninvoiced shipped
+    List<Map<String, Object>> uninvoicedShippedFromDailyMV(@Param("params") Map<String, Object> params);
 }

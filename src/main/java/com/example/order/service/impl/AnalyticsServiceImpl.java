@@ -19,6 +19,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
 
     private final OrderAnalyticsMapper mapper;
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final DateTimeFormatter YM  = DateTimeFormatter.ofPattern("yyyy-MM");
 
     public AnalyticsServiceImpl(OrderAnalyticsMapper mapper) {
         this.mapper = mapper;
@@ -134,7 +135,11 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             params.put("startTime", startStr);
             params.put("endTime", endStr);
         }
-        var rows = mapper.uninvoicedShipped(Map.of("params", params));
+
+        // Try MV-backed unimvoiced shipped first
+        var mvRows = mapper.uninvoicedShippedFromDailyMV(Map.of("params", params));
+        List<Map<String,Object>> rows = mvRows != null && !mvRows.isEmpty() ? mvRows : mapper.uninvoicedShipped(Map.of("params", params));
+
         OrderQueryResponse resp = new OrderQueryResponse();
         resp.setRequestId(req.getRequestId());
         resp.setQuery(req.getQuery());
@@ -158,6 +163,12 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         String endStr = end.atStartOfDay().format(DTF);
         params.put("startDate", startStr);
         params.put("endDate", endStr);
+        // month strings for mv_vogs_monthly
+        String startMonth = start.format(YM);
+        String endMonth = end.minusDays(1).format(YM);
+        params.put("startMonth", startMonth);
+        params.put("endMonth", endMonth);
+
         // optional filters
         if (req.getHints() != null && req.getHints().get("dealerName") != null) {
             var d = mapper.lookupDealerByName(req.getHints().get("dealerName").toString());
@@ -167,7 +178,19 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             var g = mapper.lookupGoodsByName(req.getHints().get("goodsName").toString());
             if (g != null && g.get("goods_id") != null) params.put("goodsId", g.get("goods_id"));
         }
-        var rows = mapper.salesByMonth(Map.of("params", params));
+
+        // Try monthly MV first
+        var mvRows = mapper.salesByMonthFromMonthlyMV(Map.of("params", params));
+        List<Map<String,Object>> rows;
+        if (mvRows != null && !mvRows.isEmpty()) {
+            rows = mvRows;
+        } else {
+            // fallback to daily MV aggregation
+            var mvDailyRows = mapper.salesByMonthFromDailyMV(Map.of("params", params));
+            if (mvDailyRows != null && !mvDailyRows.isEmpty()) rows = mvDailyRows;
+            else rows = mapper.salesByMonth(Map.of("params", params));
+        }
+
         OrderQueryResponse resp = new OrderQueryResponse();
         resp.setRequestId(req.getRequestId());
         resp.setQuery(req.getQuery());

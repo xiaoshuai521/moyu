@@ -2,11 +2,9 @@ package com.example.order.service.impl;
 
 import com.example.order.dto.OrderQueryRequest;
 import com.example.order.dto.OrderQueryResponse;
-import com.example.order.dto.NlpResult;
-import com.example.order.nlp.NlpClient;
-import com.example.order.repo.OrderViewRepository;
 import com.example.order.rule.RuleEngine;
 import com.example.order.rule.RuleMatch;
+import com.example.order.repo.OrderViewRepository;
 import com.example.order.service.AnalyticsService;
 import com.example.order.service.AuditService;
 import com.example.order.service.OrderQueryService;
@@ -24,20 +22,17 @@ public class OrderQueryServiceImpl implements OrderQueryService {
 
     private final RuleEngine ruleEngine;
     private final OrderViewRepository orderViewRepo;
-    private final NlpClient nlpClient;
     private final AnalyticsService analyticsService;
     private final HintValidator hintValidator;
     private final AuditService auditService;
 
     public OrderQueryServiceImpl(RuleEngine ruleEngine,
                                  OrderViewRepository orderViewRepo,
-                                 NlpClient nlpClient,
                                  AnalyticsService analyticsService,
                                  HintValidator hintValidator,
                                  AuditService auditService) {
         this.ruleEngine = ruleEngine;
         this.orderViewRepo = orderViewRepo;
-        this.nlpClient = nlpClient;
         this.analyticsService = analyticsService;
         this.hintValidator = hintValidator;
         this.auditService = auditService;
@@ -75,8 +70,20 @@ public class OrderQueryServiceImpl implements OrderQueryService {
                     return analyticsService.ranking(request);
                 }
 
-                // Default to aggregate/detail based on dimension
+                // Map specific custom dimensions to analytics methods
                 String dim = p.getOrDefault("dimension", "revenue").toString();
+                if ("uninvoiced_shipments".equals(dim)) {
+                    audit.put("route", "hints_uninvoiced_shipped");
+                    auditService.recordAudit(audit);
+                    return analyticsService.uninvoicedShipped(request);
+                }
+                if ("sales_by_month".equals(dim)) {
+                    audit.put("route", "hints_sales_by_month");
+                    auditService.recordAudit(audit);
+                    return analyticsService.salesByMonth(request);
+                }
+
+                // Default to aggregate/detail based on dimension
                 audit.put("route", "hints_aggregate_or_detail");
                 auditService.recordAudit(audit);
                 if ("summary".equals(dim)) {
@@ -99,23 +106,13 @@ public class OrderQueryServiceImpl implements OrderQueryService {
             return orderViewRepo.executeTemplate(match.getTemplateName(), match.getParams(), request);
         }
 
-        // 3. NLP service fallback
-        var nlp = nlpClient.classifyAndExtract(request.getQuery(), request.getContext());
-        audit.put("nlp", Map.of("intent", nlp.getIntent(), "confidence", nlp.getConfidence(), "slots", nlp.getSlots()));
-        audit.put("route", "nlp_fallback");
-        auditService.recordAudit(audit);
-
-        if (nlp.isPreciseIntent()) {
-            return orderViewRepo.executeIntentSql(nlp, request);
-        }
-
-        // 4. RAG / fallback - not implemented
+        // 3. NLP removed: fallback to ask user for clarification / unknown
         OrderQueryResponse resp = new OrderQueryResponse();
         resp.setRequestId(request.getRequestId());
         resp.setQuery(request.getQuery());
         resp.setResolvedIntent(Map.of("name", "unknown", "confidence", 0.0));
-        resp.setAnswer(Map.of("text", "当前问题需要更详细的处理（RAG 未实现），已记录，稍后扩展。"));
-        resp.setAudit(Map.of("executed_by", "nlp_fallback", "timestamp", Instant.now().toString()));
+        resp.setAnswer(Map.of("text", "未能匹配到已知规则或提示。请提供更多条件（时间范围 / 客户 / 销售姓名 / 维度），或明确您是要查看排名/汇总/明细。"));
+        resp.setAudit(Map.of("executed_by", "no_match_needs_clarification", "timestamp", Instant.now().toString()));
         return resp;
     }
 }
