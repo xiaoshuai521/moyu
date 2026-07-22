@@ -1,0 +1,1 @@
+Update erp_order_query skill documentation: add OpenClaw metadata (_source, _confidence), candidates, extraction_details and suggested_subDimensions for better backend validation and audit.
