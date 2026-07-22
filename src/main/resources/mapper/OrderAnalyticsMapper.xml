@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.order.mapper.OrderAnalyticsMapper">
+
+  <!-- Aggregate metric -->
+  <select id="aggregateByDimension" parameterType="map" resultType="map">
+    SELECT
+    <choose>
+      <when test="params.dimension == 'count'">
+        COUNT(DISTINCT v.order_id) AS metric_value
+      </when>
+      <when test="params.dimension == 'revenue'">
+        SUM(COALESCE(v.net_sale_amount,0)) AS metric_value
+      </when>
+      <when test="params.dimension == 'grossProfit'">
+        SUM(COALESCE(v.sale_profit_amount,0)) AS metric_value
+      </when>
+      <when test="params.dimension == 'netProfit'">
+        -- If net_profit isn't stored, compute as net_sale - net_cost (adjust if you have more fields)
+        (SUM(COALESCE(v.net_sale_amount,0)) - SUM(COALESCE(v.net_cost_amount,0))) AS metric_value
+      </when>
+      <when test="params.dimension == 'quantity'">
+        SUM(COALESCE(v.out_num,0)) AS metric_value
+      </when>
+      <otherwise>
+        SUM(COALESCE(v.net_sale_amount,0)) AS metric_value
+      </otherwise>
+    </choose>
+    FROM view_order_goods_statistic v
+    WHERE v.order_time BETWEEN #{params.startTime} AND #{params.endTime}
+    <if test="params.dealerId != null">
+      AND v.dealer_id = #{params.dealerId}
+    </if>
+    <if test="params.goodsId != null">
+      AND v.goods_id = #{params.goodsId}
+    </if>
+    <if test="params.salesName != null">
+      AND v.customer_manager_name = #{params.salesName}
+    </if>
+  </select>
+
+  <!-- Ranking by sales/dealer/goods -->
+  <select id="rankingBySubDimension" parameterType="map" resultType="map">
+    SELECT
+      <choose>
+        <when test="params.subDimension == 'sales'">
+          v.customer_manager_id AS key_id, v.customer_manager_name AS key_name
+        </when>
+        <when test="params.subDimension == 'dealer'">
+          v.dealer_id AS key_id, v.dealer_name AS key_name
+        </when>
+        <when test="params.subDimension == 'goods'">
+          v.goods_id AS key_id, v.goods_name AS key_name, v.sku_no AS sku_no
+        </when>
+        <otherwise>
+          v.dealer_id AS key_id, v.dealer_name AS key_name
+        </otherwise>
+      </choose>,
+      <choose>
+        <when test="params.dimension == 'revenue'">
+          SUM(COALESCE(v.net_sale_amount,0)) AS metric_value
+        </when>
+        <when test="params.dimension == 'grossProfit'">
+          SUM(COALESCE(v.sale_profit_amount,0)) AS metric_value
+        </when>
+        <when test="params.dimension == 'quantity'">
+          SUM(COALESCE(v.out_num,0)) AS metric_value
+        </when>
+        <otherwise>
+          SUM(COALESCE(v.net_sale_amount,0)) AS metric_value
+        </otherwise>
+      </choose>
+    FROM view_order_goods_statistic v
+    WHERE v.order_time BETWEEN #{params.startTime} AND #{params.endTime}
+    <if test="params.dealerId != null">
+      AND v.dealer_id = #{params.dealerId}
+    </if>
+    <if test="params.goodsId != null">
+      AND v.goods_id = #{params.goodsId}
+    </if>
+    GROUP BY
+      <choose>
+        <when test="params.subDimension == 'sales'">v.customer_manager_id, v.customer_manager_name</when>
+        <when test="params.subDimension == 'dealer'">v.dealer_id, v.dealer_name</when>
+        <when test="params.subDimension == 'goods'">v.goods_id, v.goods_name, v.sku_no</when>
+        <otherwise>v.dealer_id, v.dealer_name</otherwise>
+      </choose>
+    ORDER BY metric_value DESC
+    LIMIT #{params.limit}
+  </select>
+
+  <!-- Query order detail with pagination -->
+  <select id="queryOrderDetail" parameterType="map" resultType="map">
+    SELECT v.*
+    FROM view_order_goods_statistic v
+    WHERE v.order_time BETWEEN #{params.startTime} AND #{params.endTime}
+    <if test="params.dealerId != null">
+      AND v.dealer_id = #{params.dealerId}
+    </if>
+    <if test="params.goodsId != null">
+      AND v.goods_id = #{params.goodsId}
+    </if>
+    <if test="params.orderId != null">
+      AND v.order_oid = #{params.orderId}
+    </if>
+    ORDER BY v.order_time DESC
+    LIMIT #{params.limit} OFFSET #{params.offset}
+  </select>
+
+  <!-- Lookup helpers (simple exact-match or top match) -->
+  <select id="lookupDealerByName" parameterType="string" resultType="map">
+    SELECT id AS dealer_id, dealer_name
+    FROM dealer
+    WHERE dealer_name = #{name}
+    LIMIT 1
+  </select>
+
+  <select id="lookupGoodsByName" parameterType="string" resultType="map">
+    SELECT id AS goods_id, title AS goods_name, buy_no, model
+    FROM goods
+    WHERE title = #{name}
+    LIMIT 1
+  </select>
+
+  <select id="lookupEmployeeByName" parameterType="string" resultType="map">
+    SELECT employee_id AS employee_id, actual_name
+    FROM t_employee
+    WHERE actual_name = #{name}
+    LIMIT 1
+  </select>
+
+</mapper>
